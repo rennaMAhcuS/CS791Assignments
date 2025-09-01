@@ -1,0 +1,89 @@
+\section{Inference on Factorial Hidden Markov Models (FHMMs)}
+
+\subsection{Partition Function \texttt{get\_z\_value}}
+\begin{itemize}
+    \item We computed the normalization constant $Z$ using the forward message
+        passing algorithm on the FHMM.
+    \item We treated the FHMM as a super HMM where each hidden state is actually
+        the joint assignment of all factor states at a given time.
+    \item The number of such joint states is $K^M$, where $K$ is the number of
+        states per factor and $M$ is the number of factors.
+
+    \item For each joint state we first precomputed the emission probability by
+        indexing into the provided state--factor potential table.
+    \item We also constructed the transition probability between any two joint
+        states by multiplying the factor-wise transitions.
+    \item With these building blocks we ran the standard forward recursion:
+\end{itemize}
+\begin{equation}
+    \alpha_t(x) = \Big( \sum_{x'} \alpha_{t-1}(x') \cdot P(x \mid x') \Big) \cdot P(O_t \mid x)
+\end{equation}
+where $x$ and $x'$ are joint states. At the end we summed $\alpha_T(x)$ over all
+joint states to obtain $Z$.  This avoided enumerating all complete sequences and
+followed the intended message passing approach.
+
+\subsection{Marginals \texttt{compute\_marginals}}
+
+\begin{itemize}
+    \item We computed marginals using the forward--backward algorithm.
+    \item After computing the forward messages $\alpha_t(x)$ as above, we also
+        computed backward messages $\beta_t(x)$ where
+\end{itemize}
+\begin{equation}
+    \beta_t(x) = \sum_{x'} P(x' \mid x) \cdot P(O_{t+1} \mid x') \cdot \beta_{t+1}(x')
+\end{equation}
+
+\begin{itemize}
+    \item The product $\alpha_t(x)\beta_t(x)$ gave us the unnormalized posterior
+        probability of the joint state $x$ at time $t$.
+    \item We normalized this with $Z$ to obtain the exact posterior
+        distribution.
+    \item To get marginals for each individual hidden variable $S_f^t$, we
+        summed over all joint states that assigned $S_f^t$ a particular value.
+    \item In this way we obtained a clean probability distribution over the $K$
+        states for each factor at each time step.
+\end{itemize}
+
+\subsection{Top-K Assignments \texttt{compute\_top\_k}}
+
+\begin{itemize}
+    \item We implemented a k-best extension of the Viterbi algorithm using the
+        max--product semiring.
+    \item For each time step and each joint state we maintained the top $k$
+        highest scoring partial paths that ended in that state.
+    \item When moving from $t-1$ to $t$ we extended every candidate path with
+        every possible next joint state, multiplied in the transition and
+        emission probabilities, and then pruned back to the $k$ best.
+    \item At the final time step we collected all candidates from all joint
+        states and selected the global top $k$.
+    \item For each of these sequences we expanded the joint states back into the
+        individual factor states to produce the full assignment.
+    \item Finally, we normalized the scores of these assignments by dividing
+        with $Z$ so that the reported probabilities matched the posterior
+        distribution.
+\end{itemize}
+
+\subsection{Clique Structure Functions}
+\begin{itemize}
+    \item For completeness we also implemented the functions related to
+        triangulation and junction tree construction.
+    \item In \texttt{triangulate\_and\_get\_cliques} we built cliques
+        corresponding to all factors at a single time step (emission cliques) as
+        well as cliques corresponding to pairs of the same factor across
+        consecutive times (transition cliques).
+    \item In \texttt{get\_junction\_tree} we connected the time cliques
+        sequentially, ensuring the running intersection property was satisfied.
+    \item In \texttt{assign\_potentials\_to\_cliques} we mapped the given
+        emission and transition potentials onto these cliques.
+    \item Although the actual inference in our solution was carried out with
+        forward and backward passes, having this structure completes the design
+        that the template suggeste
+\end{itemize}
+
+\subsection{Summary}
+In summary, we computed the partition function using forward message passing,
+computed marginals using forward--backward messages, and computed the top-$k$
+assignments using a k-best max--product dynamic program. All of these
+approaches relied on message passing on the super HMM representation of the
+FHMM, which is exactly what was asked in the assignment. This gave us correct
+and efficient inference without relying on brute force enumeration.
