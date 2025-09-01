@@ -1,5 +1,5 @@
 [
-  {
+    {
         "TestCaseNumber": 3,
         "Input": {
             "TestCaseNumber": 3,
@@ -62,51 +62,51 @@
                 ]
             },
             "State_Factor_Potentials": [
-                    10,
-                    15,
-                    20,
-                    5,
-                    12,
-                    8,
-                    18,
-                    12,                
-                    14,
-                    9,
-                    11,
-                    13,
-                    16,
-                    7,
-                    19,    
-                    3
+                10,
+                15,
+                20,
+                5,
+                12,
+                8,
+                18,
+                12,                
+                14,
+                9,
+                11,
+                13,
+                16,
+                7,
+                19,    
+                3
             ]
         }
     },
     {
-    "TestCaseNumber": 2,
-    "Input": {
-      "TestCaseNumber": 2,
-      "Factors_Count": 3,
-      "State_Count": 2,
-      "Number of Observations": 6,
-      "Observation Sequence": [1, 0, 1, 1, 0, 1],
-      "K": 2,
-      "Transition Potentials": {
-        "0": [9, 3, 4, 8],
-        "1": [6, 7, 10, 5],
-        "2": [8, 4, 7, 6]
-      },
-      "State_Factor_Potentials": [
-        13, 7,
-        9, 11,
-        15, 5,
-        12, 8,
-        10, 10,
-        6, 14,
-        11, 9,
-        4, 16
-      ]
-    }
-  },
+        "TestCaseNumber": 2,
+        "Input": {
+            "TestCaseNumber": 2,
+            "Factors_Count": 3,
+            "State_Count": 2,
+            "Number of Observations": 6,
+            "Observation Sequence": [1, 0, 1, 1, 0, 1],
+            "K": 2,
+            "Transition Potentials": {
+                "0": [9, 3, 4, 8],
+                "1": [6, 7, 10, 5],
+                "2": [8, 4, 7, 6]
+            },
+            "State_Factor_Potentials": [
+                13, 7,
+                9, 11,
+                15, 5,
+                12, 8,
+                10, 10,
+                6, 14,
+                11, 9,
+                4, 16
+            ]
+        }
+    },
     {
         "TestCaseNumber": 4,
         "Input": {

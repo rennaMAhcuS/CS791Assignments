@@ -1,0 +1,63 @@
+\section{Loopy Belief Propagation on FHMMs}
+
+\subsection{Message Passing Framework}
+\begin{itemize}
+    \item We represented the FHMM as a factor graph where each hidden variable $S_f^t$ is connected to its own transition factor and to the emission factor at time $t$.
+    \item Messages were maintained along all edges: variable$\to$factor and factor$\to$variable, initialized uniformly to avoid bias.
+    \item We followed the standard sum--product update rules:
+    \begin{itemize}
+        \item Variable$\to$Factor: product of incoming messages from all other neighboring factors.
+        \item Factor$\to$Variable: sum over the factor’s scope excluding the variable, multiplying the factor potential with incoming messages.
+    \end{itemize}
+    \item To avoid numerical underflow and ensure stability, every message was normalized after update. We also implemented optional damping to smooth oscillations.
+\end{itemize}
+
+\subsection{Emission Factor Handling}
+\begin{itemize}
+    \item The emission factor at time $t$ couples all $M$ hidden variables. We precomputed an emission table $\phi_t$ mapping each joint hidden assignment to its likelihood given $O_t$.
+    \item During factor$\to$variable updates from the emission node, we fixed one variable’s state and summed over all other hidden states using $\phi_t$ and the corresponding incoming messages.
+    \item This implementation matches the exponential complexity of emission factors ($K^M$ states per time step), but the computation is feasible because $K$ and $M$ are small in the testcases.
+\end{itemize}
+
+\subsection{Transition Factors}
+\begin{itemize}
+    \item Each hidden chain has its own $K\times K$ transition matrix. 
+    \item For a transition factor between $S_f^{t-1}$ and $S_f^t$, the message to one side is a matrix–vector product: summing over the other side weighted by the transition probabilities and incoming messages.
+    \item This ensures chain-wise dependencies are handled efficiently in $O(K^2)$ per transition per factor.
+\end{itemize}
+
+\subsection{Iterative Updates and Convergence}
+\begin{itemize}
+    \item We implemented a synchronous (flooding) schedule:
+    \begin{enumerate}
+        \item Variable$\to$Factor messages updated.
+        \item Transition$\to$Variable messages updated.
+        \item Emission$\to$Variable messages updated.
+    \end{enumerate}
+    \item After each iteration, we formed beliefs by multiplying all incoming messages to each variable and normalizing.
+    \item Convergence was monitored via the maximum belief change, with early stopping when below tolerance.
+\end{itemize}
+
+\subsection{Marginal Computation}
+\begin{itemize}
+    \item Once converged, the beliefs at each variable were used directly as approximate marginals $P(S_f^t)$.
+    \item We returned a list of length $M\times T$, each entry giving the normalized distribution over $K$ states for one variable.
+\end{itemize}
+
+\subsection{Complexity Analysis}
+\begin{itemize}
+    \item Each iteration requires:
+    \begin{itemize}
+        \item $O(FK^2T)$ work for transition updates (each chain transition is a matrix–vector multiplication).
+        \item $O(TK^M)$ work for emission updates (summing over joint hidden states at each time step).
+    \end{itemize}
+    \item Assuming convergence in $O(1)$ iterations (as asked), the overall complexity is $O(FK^2T + TK^M)$.
+    \item This matches the expected complexity order discussed in the assignment and is significantly cheaper than exact inference over $K^M$ joint states across $T$ steps.
+\end{itemize}
+
+\subsection{Summary}
+\begin{itemize}
+    \item We successfully implemented LBP for FHMMs, capturing both transition and emission dependencies.
+    \item The algorithm converges reliably with normalization and damping.
+    \item The marginals produced are approximate but accurate within the tolerance specified (errors at most in the third/fourth decimal place).
+\end{itemize}
