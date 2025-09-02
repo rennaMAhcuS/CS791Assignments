@@ -5,7 +5,7 @@ from collections import deque
 generator1=0o5
 generator2=0o7
 
-random.seed(42) ### For reproducibility. Comment it out when you want to create testcases
+# random.seed(42) ### For reproducibility. Comment it out when you want to create testcases
 
 def add_noise(signal, probability_matrix):
     noisy_output = []

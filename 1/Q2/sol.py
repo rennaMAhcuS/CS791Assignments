@@ -13,7 +13,6 @@ import itertools
 def _normalize(vec):
     s = sum(vec)
     if s <= 0.0:
-        # fall back to uniform to avoid division by zero / degenerate messages
         n = len(vec)
         return [1.0 / n] * n
     inv = 1.0 / s
@@ -28,7 +27,6 @@ class Inference:
         self.observation_sequence = data["Observation Sequence"]
         self.transition_potentials = data["Transition Potentials"]
         self.transition_potentials = list(self.transition_potentials.values())
-        # Row-normalize each KxK transition matrix
         self.transition_potentials_sum = [
             [
                 sum(self.transition_potentials[i][j : j + self.states_count])
@@ -43,7 +41,7 @@ class Inference:
             ]
             for i in range(len(self.transition_potentials))
         ]
-        # State-factor potential is over (factor_0,...,factor_{F-1}, obs). Normalize across obs for each hidden joint
+
         self.state_factor_potentials = data["State_Factor_Potentials"]
         self.state_factor_potentials_sum = [
             sum(self.state_factor_potentials[i : i + self.states_count])
@@ -54,7 +52,6 @@ class Inference:
             for i, potential in enumerate(self.state_factor_potentials)
         ]
 
-        # Precompute emission table phi_t over hidden joint assignments for each t given observed o_t
         self._precompute_emissions()
 
         self.variables_count = self.factors_count * self.num_observations
@@ -114,29 +111,26 @@ class Inference:
     def compute_marginals(self, max_iters=2000, tol=1e-12, damping=0.01):
         # Run LBP iterations and then form beliefs per variable
         self.factor_in_fhmm(max_iters=max_iters, tol=tol, damping=damping)
-        # Compose beliefs for each (t,f)
         K = self.states_count
         F = self.factors_count
         T = self.num_observations
         beliefs = []
         for t in range(T):
             for f in range(F):
-                # incoming messages: emission factor at time t to (t,f), and transitions from left and right if exist
+                
                 prod = [1.0] * K
-                # emission factor
-                m_em = self.messages_from_factors_to_variables[t][f]
+                
+                m_emission = self.messages_from_factors_to_variables[t][f]
                 for k in range(K):
-                    prod[k] *= m_em[k]
-                # left transition (edge t-1,t) message to (t,f) is index 1 on that edge
+                    prod[k] *= m_emission[k]
                 if t > 0:
-                    m_tr_left = self.messages_from_transitions_to_variables[t - 1][f][1]
+                    m_trans_left = self.messages_from_transitions_to_variables[t - 1][f][1]
                     for k in range(K):
-                        prod[k] *= m_tr_left[k]
-                # right transition (edge t,t+1) message to (t,f) is index 0 on that edge
+                        prod[k] *= m_trans_left[k]
                 if t < T - 1:
-                    m_tr_right = self.messages_from_transitions_to_variables[t][f][0]
+                    m_trans_right = self.messages_from_transitions_to_variables[t][f][0]
                     for k in range(K):
-                        prod[k] *= m_tr_right[k]
+                        prod[k] *= m_trans_right[k]
                 beliefs.append(_normalize(prod))
         self.variable_beliefs = beliefs
         return beliefs
@@ -152,26 +146,23 @@ class Inference:
         inverse_composition_func,
     ):
         """
-        Generic helper for factor -> variable update using sum-product.
+        Helper for factor -> variable update using sum-product.
         Here we implement the emission factor at a fixed time t sending messages to each variable (chain) at that time.
         - prev_messages_from_variables: list of length F with arrays K of variable->factor messages for time t
         - prev_messages: not used here (kept for signature compatibility)
         - clique_members: tuple (t_index)
         Returns: list of F message arrays (each length K) from emission factor to each variable.
         """
-        # We ignore composition/inverse args and use plain multiplication/summation, as all potentials are positive and normalized.
+        
         t = clique_members[0]
         F = self.factors_count
         K = self.states_count
         phi_t = self.emission_tables[t]
         out = [[0.0] * K for _ in range(F)]
-        # For each variable f and state k, sum over all other hidden states at time t
+
         for f in range(F):
-            # Precompute product messages from other variables for each joint configuration efficiently by iterating all assignments with fixed f=k
             for k in range(K):
                 s = 0.0
-                # Iterate over full joint with f fixed to k
-                # The product term over j != f is product of m_{x_{j,t}->em}(x_{j,t})
                 for states, hidx in self._iterate_over_joint_except(F, K, f, k):
                     prod_other = 1.0
                     for j in range(F):
@@ -180,7 +171,7 @@ class Inference:
                         prod_other *= prev_messages_from_variables[j][states[j]]
                     s += phi_t[hidx] * prod_other
                 out[f][k] = s
-            # Normalize message to keep stability
+            
             out[f] = _normalize(out[f])
         return out
 
@@ -201,13 +192,11 @@ class Inference:
         Returns: dict with messages from variable to ('emission','left','right'), each length-K.
         """
         K = self.states_count
-        # Build the product of all incoming messages for the variable
-        # If a neighbor is absent (e.g., left at t=0), treat as ones.
         m_in_emission = prev_messages_from_factor.get("emission", [1.0] * K)
         m_in_left = prev_messages_from_factor.get("left", [1.0] * K)
         m_in_right = prev_messages_from_factor.get("right", [1.0] * K)
         prod_all = [m_in_emission[k] * m_in_left[k] * m_in_right[k] for k in range(K)]
-        # Messages to each neighbor exclude that neighbor (cavity distribution)
+
         to_emission = _normalize(
             [
                 prod_all[k] / (m_in_emission[k] if m_in_emission[k] > 0 else 1.0)
@@ -254,23 +243,19 @@ class Inference:
                 for f in range(F):
                     prod = [1.0] * K
                     # emission
-                    m_em = self.messages_from_factors_to_variables[t][f]
+                    m_emission = self.messages_from_factors_to_variables[t][f]
                     for k in range(K):
-                        prod[k] *= m_em[k]
+                        prod[k] *= m_emission[k]
                     # left trans
                     if t > 0:
-                        m_tr_left = self.messages_from_transitions_to_variables[t - 1][
-                            f
-                        ][1]
+                        m_trans_left = self.messages_from_transitions_to_variables[t - 1][f][1]
                         for k in range(K):
-                            prod[k] *= m_tr_left[k]
+                            prod[k] *= m_trans_left[k]
                     # right trans
                     if t < T - 1:
-                        m_tr_right = self.messages_from_transitions_to_variables[t][f][
-                            0
-                        ]
+                        m_trans_right = self.messages_from_transitions_to_variables[t][f][0]
                         for k in range(K):
-                            prod[k] *= m_tr_right[k]
+                            prod[k] *= m_trans_right[k]
                     blfs.append(_normalize(prod))
             return blfs
 
@@ -284,7 +269,7 @@ class Inference:
             for t in range(T):
                 for f in range(F):
                     # incoming factor->var messages for (t,f)
-                    m_em = self.messages_from_factors_to_variables[t][f]
+                    m_emission = self.messages_from_factors_to_variables[t][f]
                     m_left = (
                         self.messages_from_transitions_to_variables[t - 1][f][1]
                         if t > 0
@@ -300,7 +285,7 @@ class Inference:
                         factor_beliefs=None,
                         prev_messages=None,
                         prev_messages_from_factor={
-                            "emission": m_em,
+                            "emission": m_emission,
                             "left": m_left,
                             "right": m_right,
                         },
@@ -312,30 +297,21 @@ class Inference:
                     new_v2f[t][f] = res["emission"]
                     # to transitions
                     if t > 0:
-                        new_v2t[t - 1][f][0] = res[
-                            "left"
-                        ]  # message from (t,f) to left transition (edge t-1,t), index 1 at factor, but store as 'from right variable' -> we'll define index 1 later when using
+                        new_v2t[t - 1][f][0] = res["left"]  
                     if t < T - 1:
-                        new_v2t[t][f][1] = res[
-                            "right"
-                        ]  # message from (t,f) to right transition (edge t,t+1)
+                        new_v2t[t][f][1] = res["right"]  
 
             # Write back with damping + normalize
             for e in range(T - 1):
                 for f in range(F):
                     # index 0 in new_v2t[e][f] corresponds to message from right variable (t=e+1) to the transition (towards left var)
                     if new_v2t[e][f][0] is not None:
-                        old = self.messages_from_variables_to_transitions[e][f][
-                            1
-                        ]  # direction from (t=e+1) variable to transition is stored at index 1 in our structure
+                        old = self.messages_from_variables_to_transitions[e][f][1]  
                         self.messages_from_variables_to_transitions[e][f][1] = (
                             _normalize(damp(old, new_v2t[e][f][0]))
                         )
-                    # index 1 corresponds to message from left variable (t=e) to transition (towards right var)
                     if new_v2t[e][f][1] is not None:
-                        old = self.messages_from_variables_to_transitions[e][f][
-                            0
-                        ]  # direction from (t=e) variable to transition is stored at index 0
+                        old = self.messages_from_variables_to_transitions[e][f][0] 
                         self.messages_from_variables_to_transitions[e][f][0] = (
                             _normalize(damp(old, new_v2t[e][f][1]))
                         )
@@ -350,25 +326,18 @@ class Inference:
             # 2) Transition -> Variable messages (sum over neighbor with transition matrix)
             for e in range(T - 1):
                 for f in range(F):
-                    # Transition matrix for factor f: KxK, row = prev, col = next
                     trans = self.transition_potentials[f]
-                    # message to right variable x_{t+1,f}
-                    m_from_left = self.messages_from_variables_to_transitions[e][f][
-                        0
-                    ]  # from left var (t) to transition
+                    m_from_left = self.messages_from_variables_to_transitions[e][f][0]  # from left var (t) to transition
                     msg_to_right = [0.0] * K
                     for x_next in range(K):
                         s = 0.0
-                        # sum over x_prev
                         col_index = x_next
                         for x_prev in range(K):
                             prob = trans[x_prev * K + col_index]
                             s += prob * m_from_left[x_prev]
                         msg_to_right[x_next] = s
                     # message to left variable x_{t,f}
-                    m_from_right = self.messages_from_variables_to_transitions[e][f][
-                        1
-                    ]  # from right var (t+1) to transition
+                    m_from_right = self.messages_from_variables_to_transitions[e][f][1]  # from right var (t+1) to transition
                     msg_to_left = [0.0] * K
                     for x_prev in range(K):
                         s = 0.0
@@ -377,13 +346,8 @@ class Inference:
                             prob = trans[row_index * K + x_next]
                             s += prob * m_from_right[x_next]
                         msg_to_left[x_prev] = s
-                    # damp + normalize and store
-                    old_right = self.messages_from_transitions_to_variables[e][f][
-                        1
-                    ]  # to right variable (index 1)
-                    old_left = self.messages_from_transitions_to_variables[e][f][
-                        0
-                    ]  # to left variable (index 0)
+                    old_right = self.messages_from_transitions_to_variables[e][f][1]  # to right variable (index 1)
+                    old_left = self.messages_from_transitions_to_variables[e][f][0]  # to left variable (index 0)
                     self.messages_from_transitions_to_variables[e][f][1] = _normalize(
                         damp(old_right, msg_to_right)
                     )
@@ -393,7 +357,6 @@ class Inference:
 
             # 3) Emission -> Variable messages
             for t in range(T):
-                # prev_messages_from_variables for time t: messages var->emission for all factors at time t
                 prev_m_v2f = self.messages_from_variables_to_factors[t]
                 new_msgs = self.loopy_belief_propagate_to_variable(
                     prev_beliefs=None,
