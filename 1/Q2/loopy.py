@@ -262,13 +262,13 @@ class Inference:
         prev_beliefs = current_beliefs()
 
         for _it in range(max_iters):
-            # 1) Variable -> Transition and Emission messages
+            
             new_v2t = [[[None, None] for _ in range(F)] for _ in range(T - 1)]
             new_v2f = [[None for _ in range(F)] for _ in range(T)]
 
             for t in range(T):
                 for f in range(F):
-                    # incoming factor->var messages for (t,f)
+                    
                     m_emission = self.messages_from_factors_to_variables[t][f]
                     m_left = (
                         self.messages_from_transitions_to_variables[t - 1][f][1]
@@ -304,7 +304,6 @@ class Inference:
             # Write back with damping + normalize
             for e in range(T - 1):
                 for f in range(F):
-                    # index 0 in new_v2t[e][f] corresponds to message from right variable (t=e+1) to the transition (towards left var)
                     if new_v2t[e][f][0] is not None:
                         old = self.messages_from_variables_to_transitions[e][f][1]  
                         self.messages_from_variables_to_transitions[e][f][1] = (
@@ -327,7 +326,7 @@ class Inference:
             for e in range(T - 1):
                 for f in range(F):
                     trans = self.transition_potentials[f]
-                    m_from_left = self.messages_from_variables_to_transitions[e][f][0]  # from left var (t) to transition
+                    m_from_left = self.messages_from_variables_to_transitions[e][f][0]  
                     msg_to_right = [0.0] * K
                     for x_next in range(K):
                         s = 0.0
@@ -337,7 +336,7 @@ class Inference:
                             s += prob * m_from_left[x_prev]
                         msg_to_right[x_next] = s
                     # message to left variable x_{t,f}
-                    m_from_right = self.messages_from_variables_to_transitions[e][f][1]  # from right var (t+1) to transition
+                    m_from_right = self.messages_from_variables_to_transitions[e][f][1]  
                     msg_to_left = [0.0] * K
                     for x_prev in range(K):
                         s = 0.0
@@ -346,8 +345,8 @@ class Inference:
                             prob = trans[row_index * K + x_next]
                             s += prob * m_from_right[x_next]
                         msg_to_left[x_prev] = s
-                    old_right = self.messages_from_transitions_to_variables[e][f][1]  # to right variable (index 1)
-                    old_left = self.messages_from_transitions_to_variables[e][f][0]  # to left variable (index 0)
+                    old_right = self.messages_from_transitions_to_variables[e][f][1]  
+                    old_left = self.messages_from_transitions_to_variables[e][f][0]  
                     self.messages_from_transitions_to_variables[e][f][1] = _normalize(
                         damp(old_right, msg_to_right)
                     )
@@ -373,7 +372,7 @@ class Inference:
                         damp(old, new_msgs[f])
                     )
 
-            # Check convergence on beliefs
+            # Checks convergence on beliefs
             blfs = current_beliefs()
             max_diff = 0.0
             for b_old, b_new in zip(prev_beliefs, blfs):
