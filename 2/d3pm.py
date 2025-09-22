@@ -1,4 +1,4 @@
-# d3pm_cond.py
+# d3pm.py
 import os
 import numpy as np
 import torch
@@ -6,12 +6,12 @@ import torch.nn.functional as F
 from torch.utils.data import DataLoader
 from torchvision import datasets, transforms
 from tqdm import tqdm
-from models import ConditionalD3PM
+from models import D3PM
 from scheduler import MaskSchedulerD3PM
 from utils import seed_everything, compute_fid
 
-NUM_LEVELS = 256
-MASK_TOKEN = 256
+NUM_LEVELS = 256      # model predicts 0..255
+MASK_TOKEN = 256      # mask token (outside model's predicted classes)
 
 def int_from_tensor(x_float):
     return (x_float.clamp(0,1) * 255.0).round().long()
@@ -36,35 +36,33 @@ def train(model, train_loader, test_loader, run_name, learning_rate, epochs, bat
         pbar = tqdm(train_loader, desc=f"Epoch {epoch+1}/{epochs}")
         running_loss = 0.0
         it = 0
-        for imgs, labels in pbar:
+        for imgs, _ in pbar:
             imgs = imgs.to(device)
-            labels = labels.to(device)
             B = imgs.size(0)
-            x0 = int_from_tensor(imgs).squeeze(1).to(device)
+            x0 = int_from_tensor(imgs).squeeze(1).to(device)  # (B,28,28)
+            # sample t in [0, T-1]
             t = torch.randint(0, num_steps, (B,), device=device, dtype=torch.long)
-
             x_t = torch.empty_like(x0, device=device)
             mask_list = []
             for i in range(B):
                 p = float(mask_probs[t[i]].item())
-                mask = (torch.rand_like(x0[i].float(), device=device) < p).long()
+                # mask with probability p
+                mask = (torch.rand_like(x0[i].float(), device=device) < p).long()  # 1 = masked
                 masked = mask * MASK_TOKEN + (1 - mask) * x0[i]
                 x_t[i] = masked
                 mask_list.append(mask)
-            mask_mat = torch.stack(mask_list, dim=0).to(device)
-
+            mask_mat = torch.stack(mask_list, dim=0).to(device)  # (B,28,28)
             x_t_in = tensor_from_int(x_t).to(device)
-            logits = model(x_t_in, t, labels)   # (B,256,28,28)
-
+            logits = model(x_t_in, t)  # (B,256,28,28)
             Bc, C, H, W = logits.shape
             logits_flat = logits.permute(0,2,3,1).reshape(-1, C)
             target_flat = x0.view(-1)
-            loss_map = loss_fn(logits_flat, target_flat).view(B, H, W)
-            denom = mask_mat.float().sum()
+            loss_map = loss_fn(logits_flat, target_flat).view(B, H, W)  # per-pixel loss
+            mask_float = mask_mat.float()
+            denom = mask_float.sum()
             if denom.item() == 0:
                 continue
-            loss = (loss_map * mask_mat.float()).sum() / denom
-
+            loss = (loss_map * mask_float).sum() / denom
             opt.zero_grad()
             loss.backward()
             opt.step()
@@ -77,10 +75,10 @@ def train(model, train_loader, test_loader, run_name, learning_rate, epochs, bat
         torch.save(model.state_dict(), os.path.join(run_name, f"model_epoch{epoch+1}.pth"))
         print(f"Epoch {epoch+1} avg loss: {running_loss / max(1, it):.6f}")
 
-        # quick FID
+        # quick FID check
         try:
             model.eval()
-            gen = sample(model, class_label=None, device=device, num_samples=256, num_steps=num_steps, schedule=schedule)
+            gen = sample(model, device=device, num_samples=256, num_steps=num_steps, schedule=schedule)
             real_list = []
             for imgs, _ in test_loader:
                 real_list.append(imgs)
@@ -94,26 +92,25 @@ def train(model, train_loader, test_loader, run_name, learning_rate, epochs, bat
         except Exception as e:
             print("Skipping FID:", e)
 
-def sample(model, class_label, device, num_samples=16, num_steps=200, schedule="cosine"):
+def sample(model, device, num_samples=16, num_steps=200, schedule="cosine"):
     model.to(device)
     model.eval()
+    sched = MaskSchedulerD3PM(num_timesteps=num_steps, mask_type=schedule)
     with torch.no_grad():
         xt = torch.full((num_samples, 28, 28), MASK_TOKEN, dtype=torch.long, device=device)
         for t in reversed(range(num_steps)):
             t_batch = torch.full((num_samples,), t, dtype=torch.long, device=device)
             xt_in = tensor_from_int(xt).to(device)
-            if class_label is None:
-                labels = torch.randint(0, model.n_classes, (num_samples,), device=device)
-            else:
-                labels = torch.full((num_samples,), int(class_label), dtype=torch.long, device=device)
-            logits = model(xt_in, t_batch, labels)
+            logits = model(xt_in, t_batch)           # (N,256,28,28)
             probs = F.softmax(logits, dim=1)
             N, C, H, W = probs.shape
             probs_flat = probs.permute(0,2,3,1).reshape(-1, C)
             sampled = torch.multinomial(probs_flat, num_samples=1).squeeze(-1).view(N, H, W)
+            # replace all pixels with sampled values (no re-masking)
             xt = sampled
-        imgs = (xt.float() / 255.0).unsqueeze(1).clamp(0.0,1.0)
+        imgs = (xt.float() / 255.0).unsqueeze(1).clamp(0.0, 1.0)
         return imgs.cpu()
+
 
 
 def parse_args():
