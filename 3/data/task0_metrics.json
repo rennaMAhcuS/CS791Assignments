@@ -1,0 +1,26 @@
+{
+  "Greedy": {
+    "expected_reward": 6.849642797935337,
+    "mean_nll": 65.84987030029296,
+    "perplexity": 3.8338706409679184,
+    "avg_length": 49.0,
+    "entropy": 4.887401351421321,
+    "num_samples": 50
+  },
+  "Temp-1.0": {
+    "expected_reward": 9.537061103138207,
+    "mean_nll": 118.1162176513672,
+    "perplexity": 11.139920010746994,
+    "avg_length": 49.0,
+    "entropy": 5.794128913880105,
+    "num_samples": 50
+  },
+  "TopK-10": {
+    "expected_reward": 6.253327070061728,
+    "mean_nll": 68.16126739501954,
+    "perplexity": 4.019052881950746,
+    "avg_length": 49.0,
+    "entropy": 5.3191941787935475,
+    "num_samples": 50
+  }
+}
