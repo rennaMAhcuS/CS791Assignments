@@ -1,6 +1,5 @@
-### Add necessary imports ###
+from torch.distributions.normal import Normal
 
-# Implement acquisition functions here
 
 def expected_improvement(mu, sigma, f_best, xi=0.01):
     """
@@ -12,7 +11,12 @@ def expected_improvement(mu, sigma, f_best, xi=0.01):
     Returns:
     ei: Expected Improvement values (num_test_samples, 1)
     """
-    pass
+    sigma = sigma.clamp(min=1e-9)
+    normal = Normal(0, 1)
+    z = (mu - f_best - xi) / sigma
+    ei = (mu - f_best - xi) * normal.cdf(z) + sigma * normal.log_prob(z).exp()
+    return ei
+
 
 def probability_of_improvement(mu, sigma, f_best, xi=0.01):
     """
@@ -25,4 +29,8 @@ def probability_of_improvement(mu, sigma, f_best, xi=0.01):
     Returns:
     pi: Probability of Improvement values (num_test_samples, 1)
     """
-    pass
+    sigma = sigma.clamp(min=1e-9)
+    normal = Normal(0, 1)
+    z = (mu - f_best - xi) / sigma
+    pi = normal.cdf(z)
+    return pi

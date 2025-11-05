@@ -3,8 +3,6 @@ from torch.utils.data import DataLoader
 import torch
 import torch.nn as nn
 import torch.optim as optim
-import random
-import numpy as np
 from models import SimpleNN, CNN
 
 def normalize(q):
@@ -25,10 +23,10 @@ def train_and_test_NN(datasets, hyperparams, seed=42):
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     train_dataset, validation_dataset = datasets
 
-    # Fix random seeds for reproducibility
-    torch.manual_seed(seed)
-    np.random.seed(seed)
-    random.seed(seed)
+    # # Fix random seeds for reproducibility
+    # torch.manual_seed(seed)
+    # np.random.seed(seed)
+    # random.seed(seed)
 
     # Extract hyperparameters with defaults
     batch_size = hyperparams.get('batch_size', 100)
@@ -107,10 +105,10 @@ def train_and_test_CNN(datasets, hyperparams, seed=42):
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
     train_dataset, validation_dataset = datasets
 
-    # Fix random seeds for reproducibility
-    torch.manual_seed(seed)
-    np.random.seed(seed)
-    random.seed(seed)
+    # # Fix random seeds for reproducibility
+    # torch.manual_seed(seed)
+    # np.random.seed(seed)
+    # random.seed(seed)
 
     # Extract hyperparameters with defaults
     batch_size = hyperparams.get('batch_size', 100)
