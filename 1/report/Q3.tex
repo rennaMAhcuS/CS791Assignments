@@ -1,0 +1,33 @@
+\section{Turbo Codes}
+
+\subsection{Generating the Trellis}
+We first constructed a trellis representing the Recursive Systematic Convolutional
+(RSC) encoder. The trellis maps each possible state and input bit to the next state
+and output bits (systematic and parity). We derived the next state by shifting the
+input bit into the shift register and dropping the oldest bit. Parity bits were
+computed using the generator polynomials by XORing the selected bits of the register.
+
+\subsection{Viterbi Algorithm}
+We implemented the Viterbi algorithm to find the most probable input bit sequence
+given a noisy sequence of systematic and parity bits. For each time step and state,
+we kept track of the best log-probability and the corresponding path. By propagating
+probabilities through the trellis, we reconstructed the most probable bitstring.
+The time complexity is $O(T \cdot 2^m \cdot K)$ where $T$ is the sequence length,
+$m$ is the memory size, and $K$ is the number of possible input bits (2 in this case).
+
+\subsection{BCJR Algorithm}
+The BCJR algorithm was implemented to compute the posterior probability for each bit.
+We performed a forward pass (computing $\alpha$) and a backward pass (computing
+$\beta$) through the trellis. For each bit, we combined $\alpha$, $\beta$, and local
+emission probabilities to compute $P(\text{bit}=0|\text{obs})$ and
+$P(\text{bit}=1|\text{obs})$. This method provides soft information and can be used
+for iterative refinement. Help was taken from the AI to get this part
+
+\subsection{Turbo Codes (Iterative Decoding)}
+We used two BCJR decoders connected in a loop.
+Each decoder used the noisy data and parity bits along with a-priori probabilities
+provided by the other decoder from the previous iteration. We iteratively updated
+these probabilities to refine the likelihood estimates. In practice, we used a fixed
+number of iterations (e.g., 5) or stopped early if the bit decisions stopped changing.
+This loopy belief propagation approach corrected almost all errors even for long
+sequences.

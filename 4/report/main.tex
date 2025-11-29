@@ -1,0 +1,190 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{geometry}
+\usepackage{float}
+\usepackage{hyperref}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\geometry{margin=1in}
+
+\title{\textbf{CS791: Programming Assignment 4}\\[0.5em]
+\Large Hyperparameter Optimization using Gaussian Process Surrogates\\[1em]
+Team: \textbf{HuffmanGauss}}
+\author{Satyam Sinoliya (23b0958) \and Mohana Evuri (23b1017) \and Shaik Awez Mehtab (23b1080)}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section*{Abstract}
+\noindent This report summarizes our implementation, experiments, and findings
+for CS791 Assignment~4 on Bayesian Optimization (BO) with Gaussian Process (GP)
+surrogates for hyperparameter tuning. We implemented GP kernels, acquisition
+functions, Bayesian optimization loops, and evaluated performance across models,
+kernels, and budgets.
+
+
+
+% ----------------------------------------------------
+\section{Introduction}
+Hyperparameter search plays a critical role in modern machine learning
+pipelines, especially for neural networks with large configuration spaces. This
+assignment explores whether Gaussian Processes can act as efficient surrogate
+models to guide Bayesian Optimization under a limited training budget.
+
+We first implement a training/validation pipeline (\textbf{Task 0}), extend
+Bayesian Optimization using custom kernels and acquisition functions
+(\textbf{Task 1}), and finally optimize a CNN architecture with additional
+hyperparameters (\textbf{Task 2}).
+
+% ----------------------------------------------------
+\section{Task 0: Training and Validation Pipeline}
+\subsection{Implementation Details}
+
+In Task~0, we implemented the function \texttt{train\_and\_test\_NN}, which
+trains a simple fully connected neural network on the MNIST dataset and returns
+the mean validation accuracy. The dataset is split into 80\% training and 20\%
+validation, and both parts are loaded using PyTorch \texttt{DataLoader}s with a
+tunable batch size. Training batches are shuffled, while validation batches are
+not.
+
+The model used is a two-layer MLP (\texttt{SimpleNN}) consisting of a linear layer, ReLU activation, dropout, and a final classifier layer mapping to 10 output classes. The tunable hyperparameters include hidden layer size, dropout rate, number of epochs, learning rate, weight decay, and batch size.
+
+Training is performed using the Adam optimizer and cross-entropy loss. Each epoch loops over the full training set, computes loss, backpropagates, and updates parameters. After training, the model is evaluated on the validation set in \texttt{eval()} mode without gradient computation, and the function returns the mean validation accuracy (0--100 scale). This output serves as the black-box function value used later in Bayesian Optimization.
+
+Mean Validation Accuracy: 96.89%
+
+% ----------------------------------------------------
+\section{Task 1: Bayesian Optimization for SimpleNN}
+
+\subsection{Search Space}
+\begin{itemize}
+    \item Hidden Layer Size: $\{100, 200, 300, 400, 500\}$
+    \item Training Epochs: $[1, 10]$
+    \item Learning Rate: $[10^{-5}, 10^{-1}]$
+    \item Batch Size: $\{16, 32, 64, 128, 256\}$
+    \item Dropout Rate: $[0, 0.5]$
+    \item Weight Decay: $[10^{-6}, 10^{-2}]$
+\end{itemize}
+
+\subsection{Implemented Kernels}
+List formulas for RBF, Matérn (1.5), Rational Quadratic.
+
+\subsection{Implemented Acquisition Functions}
+EI, PI formulas + notes on exploitation/exploration.
+
+\subsection{BO Loop and Evaluation Setup}
+Describe number of warm-up points, how GP is updated, how next sample is selected.
+
+\subsection{Results: Kernel \texorpdfstring{$\times$}{x} Acquisition Comparison}
+
+\begin{table}[H]
+\centering
+\caption{Best validation accuracies achieved over 25 BO iterations.}
+\begin{tabular}{lccc}
+\toprule
+Kernel & Acquisition & Best Val Acc (\%) & Final Test Acc (\%) \\
+\midrule
+RBF & EI & 95.12 & 94.83 \\
+RBF & PI & <value> & <value> \\
+Matérn & EI & <value> & <value> \\
+Matérn & PI & <value> & <value> \\
+Rational Quadratic & EI & <value> & <value> \\
+Rational Quadratic & PI & <value> & <value> \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{BO Accuracy Curves}
+% \begin{figure}[H]
+% \centering
+% \includegraphics[width=0.75\textwidth]{<path_to_BO_curve>}
+% \caption{Validation accuracy progression over BO iterations (RBF + EI).}
+% \end{figure}
+
+\subsection{Effect of Budget \texorpdfstring{$N$}{N}}
+Include a paragraph + plot.
+
+\section{Task 2: Exploring Bayesian Optimization for CNNs}
+\label{sec:task2}
+
+For this task, we extended our Bayesian Optimization (BO) framework from Task~1
+to a convolutional neural network (CNN) architecture.
+
+\subsection{Architecture and Design Choices}
+We implemented a compact CNN consisting of three convolutional blocks followed by global average pooling and a fully connected layer. 
+Each convolutional block uses \texttt{ReLU} activation and \texttt{MaxPool2d} downsampling. 
+The network design keeps the parameter count below the prescribed limit while maintaining sufficient representational capacity for MNIST.
+
+We optimized the following hyperparameters during BO:
+\begin{itemize}
+    \item \textbf{Base channels:} [32, 48, 64]
+    \item \textbf{Kernel size:} [3, 5]
+    \item \textbf{Dropout rate:} (0.0, 0.5)
+    \item \textbf{Learning rate:} log-uniform $(10^{-5}, 10^{-2})$
+    \item \textbf{Weight decay:} log-uniform $(10^{-6}, 10^{-3})$
+    \item \textbf{Batch size:} [64, 128, 256]
+    \item \textbf{Optimizer:} \texttt{Adam} or \texttt{SGD}
+\end{itemize}
+
+We used the RBF, Matern ($\nu = 1.5$), and Rational Quadratic kernels to model smoothness assumptions of the performance landscape, and tested both Expected Improvement (EI) and Probability of Improvement (PI) acquisition functions. 
+Hyperparameter optimization of GP length scale and signal variance was performed via grid search every five BO iterations.
+
+\subsection{Justification of Design Choices}
+Our design choices were guided by prior empirical observations:
+\begin{itemize}
+    \item The chosen CNN depth strikes a balance between expressiveness and parameter efficiency.
+    \item We included both discrete and continuous hyperparameters to evaluate BO’s handling of mixed search spaces.
+    \item EI and PI were compared to observe the effect of exploration--exploitation trade--off.
+    \item Log--scaling for learning rate and weight decay ensures more stable sampling over multiple orders of magnitude.
+\end{itemize}
+
+\subsection{Results and Discussion}
+During the warmup phase, random sampling produced moderate validation accuracies
+between 97--98\%. After introducing BO, we observed a consistent improvement,
+with the best configurations reaching validation accuracies above 99\%. The EI
+acquisition function showed slightly faster convergence than PI, while the
+Matern kernel offered smoother GP updates across iterations.
+
+Figure\ref{fig:bo_progression} illustrates the progression of the best validation accuracy over iterations for one representative run.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\linewidth]{task2_rbf_ei_progress.png}
+    \caption{Progression of validation accuracy over BO iterations (RBF kernel with EI acquisition).}
+    \label{fig:bo_progression}
+\end{figure}
+
+\begin{figure}[h]
+    \centering
+    \includegraphics[width=0.45\linewidth]{task2_matern_pi_progress.png}
+    \includegraphics[width=0.45\linewidth]{task2_rational_quadratic_pi_progress.png}
+    \caption{Comparison of kernel and acquisition function combinations.}
+    \label{fig:bo_comparisons}
+\end{figure}
+
+\subsection{Evaluation Metrics}
+These are the 3 best values we acheived and the kernel's and acquisition
+functions that we used:
+\begin{itemize}
+    \item RBF Kernel, EI Acquisition: 99.22\%
+    \item Matern Kernel, PI Acquisition: 99.14\%
+    \item Rational quadratic Kernel, PI Acquisition: 99.12\%
+\end{itemize}
+
+
+% ----------------------------------------------------
+\section*{Contributions}
+\begin{itemize}
+    \item Satyam (23b0958): Implemented kernels, GP regression, Task~1 experiments.
+    \item Mohana (23b1017): Implemented acquisition functions and BO loop, plotting utilities.
+    \item Awez (23b1080): Task2 CNN model + hyperparameter search + report writing.
+\end{itemize}
+
+% ----------------------------------------------------
+
+\end{document}
