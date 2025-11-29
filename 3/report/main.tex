@@ -1,0 +1,184 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{geometry}
+\usepackage{float}
+\usepackage{hyperref}
+
+\geometry{margin=1in}
+
+\title{\textbf{CS791: Programming Assignment 3}\\[0.5em]
+Team: HuffmanGauss}
+\author{Shaik Awez Mehtab (23b1080) \and Satyam Sinoliya (23b0958) \and Evuri Mohana Sreedhara Reddy (23b1017)}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section*{Introduction}
+This report summarizes our implementation and results for CS726 Programming Assignment 3, which explores sampling methods that modify LLM generation to emulate the verbose linguistic style of ``Dr.~Shashi Tharoor.'' Each task builds progressively on previous ones, incorporating probabilistic sampling, importance weighting, and Monte Carlo techniques.
+
+\section{Task 0: Primer on LLM Decoding Techniques}
+We implemented and evaluated the following decoding strategies on the LLaMA model:
+\begin{itemize}
+    \item Greedy Decoding
+    \item Random Sampling with Temperature Scaling ($\tau=0.5, 0.9$)
+    \item Top-$k$ Sampling ($k=5,10$)
+\end{itemize}
+
+Each was tested on 20 prompts with 8 samples per prompt. The key metrics were expected reward, perplexity, and entropy.
+
+\begin{table}[H]
+\centering
+\caption{Metrics for baseline decoding strategies.}
+\begin{tabular}{lccc}
+\toprule
+Method & Expected Reward & Perplexity & Entropy \\
+\midrule
+Greedy & 6.85 & 3.83 & 4.88 \\
+Temperature ($\tau=0.5$) & 6.77 & 4.19 & 5.68 \\
+Temperature ($\tau=0.9$) & 7.88 & 6.82 & 5.92 \\
+Top-$k$ ($k=5$) & 6.86 & 4.13 & 5.67 \\
+Top-$k$ ($k=10$) & 6.61 & 4.03 & 5.64 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Task 1: Sequential Importance Sampling (SIS)}
+Using the top-$k$ samples from Task~0 as proposals, we computed normalized weights $w_i = e^{\beta R(x_i)} / \sum_j e^{\beta R(x_j)}$.
+
+\begin{table}[H]
+\centering
+\caption{Performance comparison for different values of $\beta$}
+\begin{tabular}{lccc}
+\toprule
+$\beta$ & Expected Reward & Perplexity & Entropy \\
+\midrule
+0.1 & 7.14 & 4.15 & 5.67 \\
+1 & 9.08 & 4.39 & 5.67 \\
+5 & 9.69 & 4.46 & 5.67 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{~/tmp/task1_histogram_beta_0.1.jpg}
+\caption{$\beta = 0.1$}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{~/tmp/task1_histogram_beta_1.jpg}
+\caption{$\beta = 1.0$}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{~/tmp/task1_histogram_beta_5.jpg}
+\caption{$\beta = 5.0$}
+\end{figure}
+
+\noindent\textbf{Findings:} The weights were heavily skewed, showing that SIS suffers from weight degeneracy—few samples dominate the distribution.
+
+\section{Task 2: Sequential Monte Carlo (SMC)}
+We implemented the full SMC pipeline, with resampling at each timestep proportional to normalized weights.
+
+\begin{table}[H]
+\centering
+\caption{Performance comparison between Top-$k$, SIS, and SMC}
+\begin{tabular}{lccc}
+\toprule
+$\beta$ & Expected Reward & Perplexity & Entropy \\
+\midrule
+0.1 & 14.69 & 7.69 & 5.60 \\
+1 & 16.13 & 11.19 & 5.67 \\
+5 & 16.00 & 10.49 & 5.67 \\
+10 & 16.02 & 10.50 & 5.67 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{~/tmp/task2_histogram_beta_0.1.jpg}
+\caption{$\beta = 0.1$}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{~/tmp/task2_histogram_beta_1.jpg}
+\caption{$\beta = 1$}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{~/tmp/task2_histogram_beta_5.jpg}
+\caption{$\beta = 5$}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{~/tmp/task2_histogram_beta_10.jpg}
+\caption{$\beta = 10$}
+\end{figure}
+
+\noindent\textbf{Observations:} SMC stabilized weight variance, improving expected rewards without major loss in fluency.
+
+\section{Task 3: Twisted Sequential Monte Carlo (TSMC)}
+We extended SMC using twist functions $\phi_t$ for look-ahead bias computed via bigram and trigram corpus statistics.
+
+\begin{table}[H]
+\centering
+\caption{Performance comparison between Top-$k$, SIS, and SMC}
+\begin{tabular}{lccc}
+\toprule
+$\beta$ & Expected Reward & Perplexity & Entropy \\
+\midrule
+1 & 13.70 & 47.43 & 5.61 \\
+5 & 13.69 & 47.42 & 5.61 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{~/tmp/histogram-1.png}
+\caption{$\beta = 1$}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.75\textwidth]{~/tmp/histogram-5.png}
+\caption{$\beta = 5$, the values are different but really close, hence coming in the same bin}
+\end{figure}
+
+
+\noindent\textbf{Findings:} TSMC achieved better balance and higher expected rewards by preventing early collapse in sampling.
+
+\section{Bonus: Task 4}
+We implemented a variant of Sequential Monte Carlo (SMC) that encourages
+generation of rare tokens by reweighting particles with a rarity boost factor.
+The incremental weight of each particle was scaled according to the inverse
+frequency of the sampled token $(weight *= phi * (token_rarity ** alpha))$,
+preserving compatibility with the existing reward function. Prompts were parsed
+as instruction + prefix to ensure only relevant text was fed to the model, and
+all computations were performed on the correct device to avoid runtime errors.
+This modification could improve diversity in generated continuations while
+maintaining reward. Our code has few bugs, but we tried to keep our logic clear,
+so we aren't getting expected rewards.
+
+\section*{Contributions}
+\begin{itemize}
+    \item Shaik Awez Mehtab: Wrote $task2.py$ and the report and oversaw the
+        running of programs on GPU at proper time. Attempted bonus question.
+    \item Satyam Sinoliya: Wrote $task0.py$ and $task1.py$
+    \item Mohana Evuri: Wrote $task3.py$ and oversaw it's running on GPU
+\end{itemize}
+
+\section*{Acknowledgements}
+We acknowledge the use of ChatGPT (OpenAI) in understanding the hugging face API
+used and understanding each of these methods in depth.
+
+\end{document}
