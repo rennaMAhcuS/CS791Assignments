@@ -163,7 +163,6 @@ class Inference:
 
         clique_potentials = {}
 
-        
         def emission_prob(factor_states, obs):
             # factor_states: iterable of length M with values in 0..K-1
             idx = 0
@@ -172,7 +171,7 @@ class Inference:
             idx = idx * K + int(obs)
             return self.state_factor_potentials[idx]
 
-        # Transition potentials stored per factor index 
+        # Transition potentials stored per factor index
         for idx, c in enumerate(self.cliques):
             if len(c) == M:
                 # time clique
@@ -180,7 +179,7 @@ class Inference:
             elif len(c) == 2:
                 # transition clique
                 a, b = c
-               
+
                 factor_idx = a % M
                 clique_potentials[idx] = (
                     "transition",
@@ -188,7 +187,7 @@ class Inference:
                     self.transition_potentials[factor_idx],
                 )
             else:
-                
+
                 clique_potentials[idx] = ("none",)
 
         self.clique_potentials = clique_potentials
@@ -204,7 +203,6 @@ class Inference:
         transitions = self.transition_potentials
         emissions = self.state_factor_potentials
 
-        
         joint_states = list(itertools.product(range(K), repeat=M))
         num_joint = len(joint_states)
 
@@ -276,7 +274,7 @@ class Inference:
                     p *= transitions[f][prev[f] * K + nxt[f]]
                 transition_prob[i][j] = p
 
-        # forward 
+        # forward
         alpha = [[0.0] * num_joint for _ in range(T)]
         for i in range(num_joint):
             alpha[0][i] = emission_prob[i][obs_seq[0]]
@@ -328,8 +326,15 @@ class Inference:
         joint_states = list(itertools.product(range(K), repeat=M))
         num_joint = len(joint_states)
 
-       
-        emission_prob = [[emissions[sum(s * (K ** (M - 1 - i)) for i, s in enumerate(state)) * K + obs]for obs in range(K)]for state in joint_states]
+        emission_prob = [
+            [
+                emissions[
+                    sum(s * (K ** (M - 1 - i)) for i, s in enumerate(state)) * K + obs
+                ]
+                for obs in range(K)
+            ]
+            for state in joint_states
+        ]
 
         # transition_prob[i][j]
         transition_prob = [[1.0] * num_joint for _ in range(num_joint)]
@@ -350,7 +355,9 @@ class Inference:
                 candidates = []
                 for i in range(num_joint):
                     for prob, path in dp[t - 1][i]:
-                        new_prob = (prob * transition_prob[i][j] * emission_prob[j][obs_seq[t]])
+                        new_prob = (
+                            prob * transition_prob[i][j] * emission_prob[j][obs_seq[t]]
+                        )
                         candidates.append((new_prob, path + [j]))
                 # keep top k
                 dp[t][j] = heapq.nlargest(k, candidates, key=lambda x: x[0])
