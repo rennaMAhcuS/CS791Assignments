@@ -1,0 +1,8 @@
+Written by awez
+Evaluation:
+python eval.py \
+> --inputs data/outputs_task0_greedy.jsonl data/outputs_task0_temperature.jsonl data/outputs_task0_topk.jsonl \
+> --counts-dir tinystories_ngrams \
+> --model meta-llama/Meta-Llama-3-8B-Instruct \
+> --hf-token $HF_TOKEN \
+> --out data/task0_metrics.json
